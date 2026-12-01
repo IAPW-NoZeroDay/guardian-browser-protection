@@ -4,6 +4,7 @@
 
 .DESCRIPTION
     1. Copies the same files upstream ships to the stores (Prepare-StorePackage.ps1): manifest.json, blocked.html,
+       report-frame.html (the fork's banner report form),
        config, images, options, popup, rules, scripts and styles. Markdown and other dev files are left out.
     2. Stamps the version: 1.3.0 becomes 1.3.0.<Build> (version_name "1.3.0-fork.<Build>"), so every build is
        newer than the last and newer than the store's 1.3.0.
@@ -56,7 +57,7 @@ if (-not (Test-Path $KeyPath)) { throw "Signing key not found at $KeyPath. Run w
 $stage = Join-Path $OutDir 'stage'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
-foreach ($item in 'manifest.json', 'blocked.html', 'config', 'images', 'options', 'popup', 'rules', 'scripts', 'styles') {
+foreach ($item in 'manifest.json', 'blocked.html', 'report-frame.html', 'config', 'images', 'options', 'popup', 'rules', 'scripts', 'styles') {
     Copy-Item (Join-Path $repo $item) (Join-Path $stage $item) -Recurse -Force
 }
 Get-ChildItem $stage -Recurse -File -Include '*.md', '*.log', '.DS_Store', 'Thumbs.db', '*.tmp' | Remove-Item -Force

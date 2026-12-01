@@ -11,6 +11,7 @@ import { ConfigManager } from "./modules/config-manager.js";
 import { PolicyManager } from "./modules/policy-manager.js";
 import { DetectionRulesManager } from "./modules/detection-rules-manager.js";
 import { WebhookManager } from "./modules/webhook-manager.js";
+import { ReportFrames, frameView, reportData } from "./modules/report-frame.js";
 import { DomainSquattingDetector } from "./modules/domain-squatting-detector.js";
 import logger from "./utils/logger.js";
 import { store as storeLog } from "./utils/background-logger.js";
@@ -533,6 +534,24 @@ class CheckBackground {
         events: Array.isArray(wh.events) ? wh.events : [],
       },
     };
+  }
+
+  // Fork: the banner's report form runs in report-frame.html (see modules/report-frame.js). Tokens live in session
+  // storage, so a service worker restart doesn't break a form the user is filling in.
+  get reportFrames() {
+    if (!this._reportFrames) {
+      const KEY = "reportFrames";
+      this._reportFrames = new ReportFrames({
+        get: async () => ((await chrome.storage.session.get(KEY)) || {})[KEY] || {},
+        set: async (v) => chrome.storage.session.set({ [KEY]: v }),
+      });
+    }
+    return this._reportFrames;
+  }
+
+  // Tell the banner that owns a report frame what happened in it (only that tab and frame hear it).
+  tellBanner(ctx, token, event, extra) {
+    chrome.tabs.sendMessage(ctx.tabId, { type: "guardian_report_frame", token, event, ...extra }, { frameId: ctx.frameId }).catch(() => {});
   }
 
   // Fork: at most 5 user reports per 10 minutes, so a misbehaving page or frame can't flood the webhook.
@@ -1764,6 +1783,58 @@ class CheckBackground {
             sendResponse({ success: false, error: error.message });
           }
           break;
+
+        // Fork: the banner's report form in an extension frame (modules/report-frame.js).
+        case "report_frame_open": {
+          if (this.isExtensionPage(sender)) {
+            sendResponse({ success: false, error: "Only the warning banner opens a report form" });
+            break;
+          }
+          const token = await this.reportFrames.open(sender, message);
+          sendResponse(token ? { success: true, token, url: chrome.runtime.getURL("report-frame.html") + "#" + token } : { success: false, error: "No tab" });
+          break;
+        }
+
+        case "report_frame_context":
+        case "report_frame_event":
+        case "report_frame_send": {
+          const ctx = await this.reportFrames.get(message.token, sender, chrome.runtime.getURL("report-frame.html"));
+          if (!ctx) {
+            sendResponse({ success: false, error: "Unknown report form" });
+            break;
+          }
+          if (message.type === "report_frame_context") {
+            const branding = await this.configManager.getFinalBrandingConfig();
+            this.tellBanner(ctx, message.token, "ready");
+            sendResponse({ success: true, view: frameView(ctx, branding) });
+          } else if (message.type === "report_frame_event") {
+            if (message.event === "cancel") this.tellBanner(ctx, message.token, "cancel");
+            else if (message.event === "height") this.tellBanner(ctx, message.token, "height", { height: Math.max(0, Math.min(1200, Number(message.height) || 0)) });
+            sendResponse({ success: true });
+          } else {
+            const data = reportData(ctx, message.form);
+            if (!data) {
+              sendResponse({ success: false, error: "Incomplete report" });
+              break;
+            }
+            if (!this.allowUserReport()) {
+              sendResponse({ success: false, error: "Too many reports; try again later" });
+              break;
+            }
+            const config = await this.configManager.getConfig();
+            const result = await this.webhookManager.sendWebhook("user_report", data, {
+              config,
+              userProfile: await this.getCurrentProfile(),
+              extensionVersion: chrome.runtime.getManifest().version,
+            });
+            if (result && result.success) {
+              await this.reportFrames.remove(message.token);
+              this.tellBanner(ctx, message.token, "done", { enteredPassword: data.enteredPassword, sourceType: data.source.type });
+            }
+            sendResponse({ success: !!(result && result.success) });
+          }
+          break;
+        }
 
         default:
           sendResponse({ success: false, error: "Unknown message type" });
