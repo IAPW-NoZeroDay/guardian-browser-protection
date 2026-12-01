@@ -1,11 +1,11 @@
 {
-  "companyName": "CyberDrain",
-  "productName": "Check",
+  "companyName": "Altiora",
+  "productName": "Altiora Testudo",
   "supportUrl": "",
   "privacyPolicyUrl": "",
   "aboutUrl": "",
   "version": "1.3.0",
-  "description": "Protect against phishing attacks targeting Microsoft 365 login pages with enterprise-grade detection",
+  "description": "Altiora Testudo browser protection against fake Microsoft 365 sign-in pages. Based on Check by CyberDrain (AGPL-3.0).",
   "branding": {
     "primaryColor": "#F77F00",
     "primaryHover": "#E56F00",
@@ -48,14 +48,14 @@
     "customIconsEnabled": true
   },
   "features": {
-    "welcomeMessage": "Welcome to Check, CyberDrain's Microsoft 365 Phishing Protection - Safeguard Your Organization",
-    "tagline": "Advanced phishing detection for Microsoft 365 login pages by CyberDrain",
-    "securityBadgeText": "Protected by CyberDrain",
-    "blockedPageTitle": "Phishing Attempt Blocked by CyberDrain",
-    "blockedPageMessage": "This page appears to be a phishing attempt targeting Microsoft 365 credentials. CyberDrain has blocked access to protect your organization."
+    "welcomeMessage": "Welcome to Altiora Testudo, Microsoft 365 phishing protection based on Check by CyberDrain",
+    "tagline": "Phishing detection for Microsoft 365 sign-in pages, based on Check by CyberDrain",
+    "securityBadgeText": "Protected by Altiora Testudo",
+    "blockedPageTitle": "Phishing Attempt Blocked by Altiora Testudo",
+    "blockedPageMessage": "This page appears to be a phishing attempt targeting Microsoft 365 credentials. Altiora Testudo has blocked access to protect your organization."
   },
   "customText": {
-    "extensionDescription": "Check provides enterprise-grade detection and blocking of phishing attempts targeting Microsoft 365 login pages, with comprehensive policy management and audit capabilities.",
+    "extensionDescription": "Altiora Testudo provides enterprise-grade detection and blocking of phishing attempts targeting Microsoft 365 login pages, with comprehensive policy management and audit capabilities.",
     "securityFeatures": [
       "Real-time Microsoft 365 phishing detection",
       "Advanced login page verification",

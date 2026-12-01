@@ -492,8 +492,8 @@ class CheckOptions {
       // Fallback to default branding if background script fails
       console.warn("Options: Using fallback branding configuration");
       this.brandingConfig = {
-        companyName: "CyberDrain",
-        productName: "Check",
+        companyName: "Altiora",
+        productName: "Altiora Testudo",
         supportUrl: "",
         privacyPolicyUrl: "",
         aboutUrl: "",
@@ -503,8 +503,8 @@ class CheckOptions {
     } catch (error) {
       console.error("Error loading branding configuration:", error);
       this.brandingConfig = {
-        companyName: "CyberDrain",
-        productName: "Check",
+        companyName: "Altiora",
+        productName: "Altiora Testudo",
         supportUrl: "",
         privacyPolicyUrl: "",
         aboutUrl: "",
@@ -866,12 +866,12 @@ class CheckOptions {
   applyBranding() {
     // Update sidebar branding
     document.getElementById("sidebarTitle").textContent =
-      this.brandingConfig?.productName || "Check";
+      this.brandingConfig?.productName || "Altiora Testudo";
 
     // Update mobile logo text
     const mobileLogoText = document.getElementById("mobileLogoText");
     if (mobileLogoText) {
-      mobileLogoText.textContent = this.brandingConfig?.productName || "Check";
+      mobileLogoText.textContent = this.brandingConfig?.productName || "Altiora Testudo";
     }
 
     // Function to set logo src with fallback
@@ -1083,7 +1083,7 @@ class CheckOptions {
         subtitle: "Customize the extension's appearance and branding",
       },
       about: {
-        title: "About Check, a product by CyberDrain",
+        title: "About Altiora Testudo, based on Check by CyberDrain",
         subtitle:
           "Enterprise-grade protection against Microsoft 365 phishing attacks",
       },
@@ -2524,14 +2524,13 @@ class CheckOptions {
 
           // Custom branding (matches managed_schema.json structure)
           customBranding: {
-            companyName: "CyberDrain",
-            productName: "Check Enterprise",
+            companyName: "Altiora",
+            productName: "Altiora Testudo",
             supportUrl: "",
             privacyPolicyUrl: "",
             aboutUrl: "",
             primaryColor: "#F77F00",
-            logoUrl:
-              "https://cyberdrain.com/images/favicon_hu_20e77b0e20e363e.png",
+            logoUrl: "images/icon48.png",
           },
         };
 
