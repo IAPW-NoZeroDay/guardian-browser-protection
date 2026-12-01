@@ -18,6 +18,7 @@ Source for every published build is in this repository: branch `main`, one GitHu
 | Bug fix: detections reach the generic webhook when CIPP reporting is off. Upstream returns early in `sendCippReport` unless `enableCippReporting` and `cippServerUrl` are set | `scripts/content.js` |
 | Webhook hardening: content scripts get the generic webhook as `{ enabled, configured, events }` without its URL or headers; `user_report` is rate-limited (5 per 10 minutes), tagged `reportedFrom`, and from the banner its `url` comes from the browser; generic webhook calls send no cookies or referrer, don't follow redirects and time out after 15 s; logs omit the URL's query string | `scripts/background.js`, `scripts/modules/webhook-manager.js` |
 | Extension name, description and toolbar title | `manifest.json` |
+| Toolbar, store and in-page icons replaced with the Altiora Testudo icon (16, 32, 48, 128 px; same file names, so no code or manifest changes). Based on Check by CyberDrain; the options page keeps its "Created by CyberDrain" panel and logo | `images/icon16.png`, `images/icon32.png`, `images/icon48.png`, `images/icon128.png` |
 | CI: CyberDrain's store-publishing, release and issue-bot workflows removed; one read-only `ci.yml` (syntax check, JSON check, tests) | `.github/workflows/ci.yml`, `tests/webhook-manager.test.js` |
 | Build tools: dependency-free CRX3 packer and build script (stages the store files, stamps `1.3.0.<build>`, writes `updates.xml`) | `fork-build/` |
 
