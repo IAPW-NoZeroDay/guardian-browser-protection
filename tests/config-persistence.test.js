@@ -1,9 +1,15 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert';
 import { setupGlobalChrome, teardownGlobalChrome } from './helpers/chrome-mock.js';
 
+// The extension modules (via browser-polyfill.js) bind to the global chrome object once, when they are
+// first imported, as in a real browser where that object never changes. Node caches those imports for the
+// whole file, so a new mock per suite would never be seen by them. Share one mock and reset it instead.
+const chromeMock = setupGlobalChrome();
+after(() => teardownGlobalChrome());
+
 test('ConfigManager - custom rules URL persistence', async (t) => {
-  const chromeMock = setupGlobalChrome();
+  chromeMock.reset();
   
   global.fetch = async () => ({
     ok: false,
@@ -109,11 +115,10 @@ test('ConfigManager - custom rules URL persistence', async (t) => {
   });
 
   delete global.fetch;
-  teardownGlobalChrome();
 });
 
 test('ConfigManager - enterprise policy precedence', async (t) => {
-  const chromeMock = setupGlobalChrome();
+  chromeMock.reset();
   
   global.fetch = async () => ({
     ok: false,
@@ -146,11 +151,10 @@ test('ConfigManager - enterprise policy precedence', async (t) => {
   });
 
   delete global.fetch;
-  teardownGlobalChrome();
 });
 
 test('DetectionRulesManager - configuration reload', async (t) => {
-  const chromeMock = setupGlobalChrome();
+  chromeMock.reset();
   
   global.fetch = async () => ({
     ok: false,
@@ -202,11 +206,10 @@ test('DetectionRulesManager - configuration reload', async (t) => {
   });
 
   delete global.fetch;
-  teardownGlobalChrome();
 });
 
 test('ConfigManager - merge precedence', async (t) => {
-  const chromeMock = setupGlobalChrome();
+  chromeMock.reset();
   
   global.fetch = async () => ({
     ok: false,
@@ -233,11 +236,10 @@ test('ConfigManager - merge precedence', async (t) => {
   });
 
   delete global.fetch;
-  teardownGlobalChrome();
 });
 
 test('ConfigManager - branding links for manual and enterprise config', async (t) => {
-  const chromeMock = setupGlobalChrome();
+  chromeMock.reset();
 
   global.fetch = async () => ({
     ok: false,
@@ -264,6 +266,8 @@ test('ConfigManager - branding links for manual and enterprise config', async (t
   });
 
   await t.test('should derive support link from supportEmail when URLs are not set', async () => {
+    // Manual (local) branding only: drop the enterprise branding set by the previous subtest.
+    chromeMock.storage.managed.clear();
     await chromeMock.storage.local.set({
       brandingConfig: {
         supportEmail: 'help@manual.example'
@@ -280,5 +284,4 @@ test('ConfigManager - branding links for manual and enterprise config', async (t
   });
 
   delete global.fetch;
-  teardownGlobalChrome();
 });

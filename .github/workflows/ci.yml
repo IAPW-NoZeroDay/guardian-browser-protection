@@ -31,10 +31,10 @@ jobs:
 
       - name: Validate JSON
         run: |
-          for f in manifest.json config/*.json rules/*.json; do
+          for f in manifest.json manifest.firefox.json config/*.json rules/*.json; do
             node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f"
           done
 
-      # No dependencies needed. tests/config-persistence.test.js is left out: it fails on upstream 1.3.0 too.
+      # No dependencies needed.
       - name: Tests
-        run: node --test tests/detection-rules-manager.test.js tests/domain-squatting-detector.test.js tests/webhook-manager.test.js
+        run: node --test tests/config-persistence.test.js tests/detection-rules-manager.test.js tests/domain-squatting-detector.test.js tests/webhook-manager.test.js
