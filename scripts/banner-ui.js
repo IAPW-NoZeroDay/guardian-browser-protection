@@ -8,9 +8,11 @@
  *   3. Only then does "Leave this page" become the main action.
  *
  * Rendered in a closed shadow root: the page's CSS can't restyle it, the page's scripts can't reach its
- * elements or read the inputs' values, and its inputs don't feed the page's own phishing heuristics.
- * Keyboard, input and paste events are composed, so they still cross the shadow boundary; we stop them
- * at the shadow root, which hides them from the page's bubbling listeners (not from capturing ones).
+ * elements, and its inputs don't feed the page's own phishing heuristics.
+ * The report form itself runs in an extension frame (report-frame.html, scripts/modules/report-frame.js), so the
+ * page can't see what the user types into it, even with capturing key listeners, and gets no message about it.
+ * If that frame can't load (a page policy blocks it), the same form is built here instead; keyboard, input and
+ * paste events are then stopped at the shadow root, which hides them from the page's bubbling listeners only.
  * Content scripts share one isolated world, so content.js calls GuardianBanner.render(...).
  */
 // eslint-disable-next-line no-unused-vars
@@ -180,6 +182,7 @@ var GuardianBanner = (function () {
    */
   function render(host, opts, internal) {
     const st = state.get(host) || { step: "initial", report: null };
+    if (!state.has(host)) listenForFrame(host, st);
     state.set(host, st);
     // A re-scan or late branding must not wipe a form the user is filling in or a thank-you they haven't read.
     if (!internal && st.step !== "initial") return;
@@ -224,17 +227,44 @@ var GuardianBanner = (function () {
         el("div", { class: "acts" },
           el("button", { class: "primary", type: "button", on: { click: leavePage } }, "Leave this page"),
           pw ? callBtn : null));
+    } else if (st.step === "frame") {
+      body = buildFrame();
     } else if (st.step === "form") {
       body = buildForm();
     } else {
       const why = el("div", { class: "why" }, el("b", {}, "Why we flagged it: "), friendlyReason(opts.reason), " ",
         opts.onFalsePositive ? el("button", { class: "link", type: "button", on: { click: (e) => opts.onFalsePositive(e) } }, "Think this is wrong?") : null);
       const acts = canReport
-        ? [el("button", { class: "primary", type: "button", on: { click: () => { st.step = "form"; render(host, opts, true); } } }, `Report it to ${company}`),
+        ? [el("button", { class: "primary", type: "button", on: { click: () => { st.step = "frame"; render(host, opts, true); } } }, `Report it to ${company}`),
            callBtn,
            el("button", { class: "link", type: "button", on: { click: leavePage } }, "Leave without reporting")]
         : [el("button", { class: "primary", type: "button", on: { click: leavePage } }, "Leave this page"), callBtn];
       body = el("div", {}, el("p", { class: "title" }, t.title), el("p", { class: "msg" }, t.msg), el("div", { class: "acts" }, acts), why);
+    }
+
+    // The report form in an extension frame. Falls back to the built-in form if the frame isn't up in 4 seconds.
+    function buildFrame() {
+      const wrap = el("div", {}, el("p", { class: "msg" }, "Opening the report form…"));
+      const fallback = () => { if (st.step === "frame") { st.step = "form"; st.token = null; render(host, opts, true); } };
+      const d = opts.details || {};
+      st.ready = false;
+      st.onFrame = { layout, opts };
+      chrome.runtime.sendMessage({
+        type: "report_frame_open",
+        kind: opts.kind,
+        reason: clip(opts.reason, 500),
+        rule: clip(typeof d.rule === "object" && d.rule ? d.rule.id || d.rule.type || d.rule.description : d.rule, 200),
+        referrer: clip(document.referrer, 2048),
+      }).then((r) => {
+        if (!r || !r.success || st.step !== "frame") return fallback();
+        st.token = r.token;
+        st.frameEl = el("iframe", { src: r.url, title: `Report this page to ${company}`,
+          style: "display:block;width:100%;max-width:680px;height:300px;border:0;background:transparent;color-scheme:normal" });
+        wrap.replaceChildren(st.frameEl);
+        setTimeout(() => { if (!st.ready) fallback(); }, 4000);
+        layout();
+      }).catch(fallback);
+      return wrap;
     }
 
     function buildForm() {
@@ -327,6 +357,29 @@ var GuardianBanner = (function () {
       el("div", { class: "bar", role: compact ? "status" : "alert" }, brand, body, compact ? el("span") : close));
     // Let the page push its content below the banner after the browser lays it out.
     requestAnimationFrame(layout);
+  }
+
+  // Messages about this banner's report frame come from the background (never from the page), for this tab and
+  // frame only, and must carry the banner's current token.
+  function listenForFrame(host, st) {
+    chrome.runtime.onMessage.addListener((m) => {
+      if (!m || m.type !== "guardian_report_frame" || !st.token || m.token !== st.token || st.step !== "frame") return;
+      const { layout, opts } = st.onFrame || {};
+      if (m.event === "ready") st.ready = true;
+      else if (m.event === "height" && st.frameEl) {
+        st.frameEl.style.height = `${Math.max(120, Math.min(900, Number(m.height) || 0))}px`;
+        if (layout) layout();
+      } else if (m.event === "cancel") {
+        st.step = "initial";
+        st.token = null;
+        render(host, opts, true);
+      } else if (m.event === "done") {
+        st.step = "thanks";
+        st.token = null;
+        st.report = { enteredPassword: String(m.enteredPassword || ""), source: { type: String(m.sourceType || "") } };
+        render(host, opts, true);
+      }
+    });
   }
 
   return { render };
