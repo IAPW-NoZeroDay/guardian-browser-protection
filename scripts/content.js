@@ -6049,7 +6049,7 @@ if (window.checkExtensionLoaded) {
         const blockedByLine = document.createElement("div");
         blockedByLine.style.color = "#777";
         blockedByLine.style.fontSize = "14px";
-        blockedByLine.textContent = "Blocked by: Check";
+        blockedByLine.textContent = "Blocked by: Altiora Testudo";
 
         const noOverrideLine = document.createElement("div");
         noOverrideLine.style.color = "#777";

@@ -473,7 +473,7 @@ class CheckBackground {
 
   getDefaultPolicy() {
     return {
-      BrandingName: "CyberDrain Check Phishing Protection",
+      BrandingName: "Altiora Testudo Browser Protection",
       BrandingImage: "",
       ExtraAllowlist: [],
       CIPPReportingServer: "",

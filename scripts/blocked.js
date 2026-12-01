@@ -493,7 +493,7 @@ async function loadBranding() {
 
       // Apply branding from background script
       const companyName =
-        storageResult.companyName || storageResult.productName || "Check";
+        storageResult.companyName || storageResult.productName || "Altiora Testudo";
       console.log("Setting company name from background to:", companyName);
       document.getElementById("companyName").textContent = companyName;
       document.title = `Access Blocked - ${companyName}`;
@@ -628,7 +628,7 @@ async function loadBranding() {
         const brandingConfig = await response.json();
         console.log("Loaded branding from file:", brandingConfig);
 
-        const companyName = brandingConfig.companyName || "Check";
+        const companyName = brandingConfig.companyName || "Altiora Testudo";
         console.log("Setting company name from file to:", companyName);
         document.getElementById("companyName").textContent = companyName;
         document.title = `Access Blocked - ${companyName}`;
@@ -644,8 +644,8 @@ async function loadBranding() {
   const currentCompanyName = document.getElementById("companyName").textContent;
   if (!currentCompanyName || currentCompanyName.trim() === "") {
     console.log("No company name set, using final fallback");
-    document.getElementById("companyName").textContent = "Check";
-    document.title = "Access Blocked - Check";
+    document.getElementById("companyName").textContent = "Altiora Testudo";
+    document.title = "Access Blocked - Altiora Testudo";
   }
 
   // Hide contact button by default if no background config was loaded

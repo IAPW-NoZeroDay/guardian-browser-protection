@@ -128,14 +128,13 @@ export class ConfigManager {
 
           // Custom branding (matches managed_schema.json structure)
           customBranding: {
-            companyName: "CyberDrain",
-            productName: "Check Enterprise",
+            companyName: "Altiora",
+            productName: "Altiora Testudo",
             supportUrl: "",
             privacyPolicyUrl: "",
             aboutUrl: "",
             primaryColor: "#F77F00",
-            logoUrl:
-              "https://cyberdrain.com/images/favicon_hu_20e77b0e20e363e.png",
+            logoUrl: "images/icon48.png",
           },
         };
       }
@@ -350,15 +349,15 @@ export class ConfigManager {
   getDefaultBrandingConfig() {
     return {
       // Company branding
-      companyName: "Check",
-      productName: "Check",
+      companyName: "Altiora",
+      productName: "Altiora Testudo",
       version: "1.0.0",
 
       // Visual branding
       primaryColor: "#F77F00",
       secondaryColor: "#64748b",
-      logoUrl: "images/logo.png",
-      faviconUrl: "images/favicon.ico",
+      logoUrl: "images/icon48.png",
+      faviconUrl: "images/icon16.png",
 
       // Contact information
       supportEmail: "",
@@ -369,8 +368,8 @@ export class ConfigManager {
 
       // Customizable text
       welcomeMessage:
-        "Welcome to Check - Your Enterprise Web Security Solution",
-      blockedPageTitle: "Access Blocked by Check",
+        "Welcome to Altiora Testudo - Your Enterprise Web Security Solution",
+      blockedPageTitle: "Access Blocked by Altiora Testudo",
       blockedPageMessage:
         "This page has been blocked by your organization's security policy.",
 
