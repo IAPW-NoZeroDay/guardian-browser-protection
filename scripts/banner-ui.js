@@ -284,7 +284,8 @@ var GuardianBanner = (function () {
         const report = {
           url: location.href,
           blockedReason: clip(opts.reason, 500),
-          rule: clip(d.rule || "", 200),
+          // Detections pass the rule as an id string or as a rule object; send its id either way.
+          rule: clip(typeof d.rule === "object" && d.rule ? d.rule.id || d.rule.type || d.rule.description : d.rule, 200),
           referrer: clip(document.referrer, 2048),
           source: {
             type: sel.src, label, sender: raw, senderAddress: addr,
