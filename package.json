@@ -15,8 +15,5 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "module",
-  "devDependencies": {
-    "jsdom": "^26.1.0"
-  }
+  "type": "module"
 }
