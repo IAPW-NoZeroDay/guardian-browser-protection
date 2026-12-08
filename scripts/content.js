@@ -5960,8 +5960,23 @@ if (window.checkExtensionLoaded) {
       const encodedDetails = encodeURIComponent(
         JSON.stringify(blockingDetails)
       );
+      // Fork: a token for the block page's report form, bound to this tab and to the page address the browser
+      // reports, so a site can't open blocked.html with made-up details and send a report (code check C-1).
+      // Never hold up the block: without a token the page simply doesn't offer the form.
+      const reportToken = await Promise.race([
+        chrome.runtime
+          .sendMessage({
+            type: "block_report_open",
+            reason: String(reason || ""),
+            rule: String(blockingDetails.rule || ""),
+            referrer: document.referrer || "",
+          })
+          .then((r) => (r && r.success ? r.token : ""), () => ""),
+        new Promise((resolve) => setTimeout(() => resolve(""), 1000)),
+      ]);
       const blockingPageUrl = chrome.runtime.getURL(
-        `blocked.html?details=${encodedDetails}`
+        `blocked.html?details=${encodedDetails}` +
+          (reportToken ? `&rt=${encodeURIComponent(reportToken)}` : "")
       );
 
       // Immediately redirect to blocking page - no user override option
