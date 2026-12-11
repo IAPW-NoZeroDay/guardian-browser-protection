@@ -5,7 +5,10 @@
  * and whether they typed their password. The answer goes out as a `user_report` webhook, so the
  * MSP can find and purge the email for everyone who received it, and reset the password if needed.
  *
- * Shown only when the managed genericWebhook lists the `user_report` event.
+ * Shown only when the managed genericWebhook lists the `user_report` event, and only when the page holds a
+ * report token (`rt`) that the content script got just before redirecting here. blocked.html is web-accessible,
+ * so any site can open it with made-up details; the background takes the address, reason and rule from the
+ * token, never from this page (code check C-1). Only the user's answers are sent from here.
  * Kept in its own file so upstream changes to blocked.js merge cleanly.
  */
 (function () {
@@ -23,6 +26,7 @@
 
   const $ = (id) => document.getElementById(id);
   const clip = (s, n) => String(s || "").trim().slice(0, n);
+  const token = new URLSearchParams(location.search).get("rt") || "";
 
   // A pasted web address, with or without https://. Returns the cleaned address, or "" if it isn't one.
   function parseSite(raw) {
@@ -86,25 +90,21 @@
     });
   }
 
-  function details() {
-    // blocked.js keeps the parsed block details in a top-level `let`, which is visible here.
+  async function hasReportToken() {
+    if (!token) return false;
     try {
-      // eslint-disable-next-line no-undef
-      return globalDetectionDetails || {};
+      const r = await chrome.runtime.sendMessage({ type: "block_report_check", token });
+      return !!(r && r.success);
     } catch (e) {
-      return {};
+      return false;
     }
   }
 
+  // The user's answers only; the background adds the address, reason and rule from the token.
   function buildReport() {
     const type = selected("srcType");
-    const d = details();
     const sender = parseSender($("srcSender").value);
     return {
-      url: d.url || "",
-      blockedReason: clip($("blockReason").textContent.replace(/\s+/g, " "), 500),
-      rule: d.rule || d.ruleDescription || "",
-      referrer: d.referrer || "",
       source: {
         type: type,
         label: SOURCE_LABELS[type] || type,
@@ -139,7 +139,7 @@
     btn.textContent = "Sending…";
     setStatus("", "");
     try {
-      const r = await chrome.runtime.sendMessage({ type: "send_webhook", webhookType: "user_report", data: report });
+      const r = await chrome.runtime.sendMessage({ type: "send_webhook", webhookType: "user_report", token, data: report });
       if (!r || !r.success) throw new Error((r && r.error) || "not sent");
       $("srcForm").hidden = true;
       setStatus(
@@ -165,6 +165,7 @@
     const wh = b && b.genericWebhook;
     const on = !!(wh && wh.enabled && wh.url && Array.isArray(wh.events) && wh.events.includes("user_report"));
     if (!on) return; // stock behaviour when not configured
+    if (!(await hasReportToken())) return; // not opened by this extension's block, or already reported
 
     const phone = clip(b.supportPhone, 40);
     if (phone) {

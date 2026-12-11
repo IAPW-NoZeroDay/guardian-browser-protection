@@ -41,7 +41,7 @@ export class ReportFrames {
     return live;
   }
 
-  // From the banner's content script. Returns a token, or "" when the sender isn't a tab.
+  // From a content script: the banner, or the redirect to blocked.html. Returns a token, or "" when the sender isn't a tab.
   async open(sender, msg) {
     if (!sender || !sender.tab || typeof sender.tab.id !== "number") return "";
     const all = await this.load();
@@ -66,7 +66,7 @@ export class ReportFrames {
     return token;
   }
 
-  // From the frame: only this extension's report page, in the tab the token was issued to.
+  // From this extension's page (report-frame.html or blocked.html), only in the tab the token was issued to.
   async get(token, sender, framePageUrl) {
     if (!isToken(token) || !sender || !sender.tab) return null;
     if (typeof sender.url !== "string" || !sender.url.startsWith(framePageUrl)) return null;
@@ -89,6 +89,21 @@ export function frameView(ctx, branding) {
     kind: ctx.kind,
     company: clip(b.companyName, 60) || clip(b.productName, 60) || "IT",
     phone: clip(b.supportPhone, 40),
+  };
+}
+
+// The block page's user_report. blocked.html is web-accessible, so any site can open it with made-up details in its
+// URL. The address, reason and rule come from the context the content script stored (with this same class) just
+// before it redirected to blocked.html; only the user's answers come from the page. The webhook manager then keeps
+// known fields only.
+export function blockReportData(ctx, data) {
+  return {
+    ...(data && typeof data === "object" ? data : {}),
+    url: ctx.url,
+    blockedReason: ctx.reason,
+    rule: ctx.rule,
+    referrer: ctx.referrer,
+    reportedFrom: "block_page",
   };
 }
 

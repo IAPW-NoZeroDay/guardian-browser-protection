@@ -7,12 +7,11 @@
  *   2. The answer is sent as a `user_report` webhook (same payload as the block-page form).
  *   3. Only then does "Leave this page" become the main action.
  *
- * Rendered in a closed shadow root: the page's CSS can't restyle it, the page's scripts can't reach its
- * elements, and its inputs don't feed the page's own phishing heuristics.
- * The report form itself runs in an extension frame (report-frame.html, scripts/modules/report-frame.js), so the
- * page can't see what the user types into it, even with capturing key listeners, and gets no message about it.
- * If that frame can't load (a page policy blocks it), the same form is built here instead; keyboard, input and
- * paste events are then stopped at the shadow root, which hides them from the page's bubbling listeners only.
+ * Rendered in a closed shadow root: the page's CSS can't restyle it and the page's scripts can't reach its elements.
+ * The report form itself runs only in an extension frame (report-frame.html, scripts/modules/report-frame.js), so
+ * the page can't see what the user types into it, even with capturing key listeners, and gets no message about it.
+ * If that frame can't load, the banner says how to contact the company instead. It never builds the form in the
+ * page, where the page's own capturing key listeners could read it (code check C-3).
  * Content scripts share one isolated world, so content.js calls GuardianBanner.render(...).
  */
 // eslint-disable-next-line no-unused-vars
@@ -21,37 +20,14 @@ var GuardianBanner = (function () {
 
   const shadows = new WeakMap();
   const state = new WeakMap(); // per banner: { step, report }
-  const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
 
   const THEMES = {
-    danger: { bg: "#A32D2D", fg: "#FFFFFF", sub: "#FCEBEB", line: "#E24B4A", btnBg: "#FFFFFF", btnFg: "#791F1F", chipOnFg: "#791F1F" },
-    caution: { bg: "#FAEEDA", fg: "#412402", sub: "#633806", line: "#EF9F27", btnBg: "#633806", btnFg: "#FAEEDA", chipOnFg: "#FAEEDA", chipOnBg: "#633806" },
+    danger: { bg: "#A32D2D", fg: "#FFFFFF", sub: "#FCEBEB", line: "#E24B4A", btnBg: "#FFFFFF", btnFg: "#791F1F" },
+    caution: { bg: "#FAEEDA", fg: "#412402", sub: "#633806", line: "#EF9F27", btnBg: "#633806", btnFg: "#FAEEDA" },
     info: { bg: "#E6F1FB", fg: "#042C53", sub: "#0C447C", line: "#85B7EB", btnBg: "#0C447C", btnFg: "#E6F1FB" },
   };
 
-  const SOURCES = [
-    ["email", "An email"],
-    ["sharedfile", "A shared file"],
-    ["teams", "Teams or chat"],
-    ["sms", "A text message"],
-    ["web", "A website"],
-    ["unknown", "Not sure"],
-  ];
-
   const clip = (s, n) => String(s || "").trim().slice(0, n);
-
-  // A pasted web address, with or without https://. Returns the cleaned address, or "" if it isn't one.
-  function parseSite(raw) {
-    const text = String(raw || "").trim().slice(0, 2048);
-    if (!text) return "";
-    try {
-      const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : "https://" + text);
-      if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname)) return "";
-      return u.href;
-    } catch (e) {
-      return "";
-    }
-  }
 
   function el(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -102,22 +78,12 @@ var GuardianBanner = (function () {
       button { font: inherit; font-size: 14px; cursor: pointer; border-radius: 6px; padding: 7px 14px;
                border: 1px solid ${t.fg}; background: transparent; color: ${t.fg}; line-height: 1.2; }
       button.primary { background: ${t.btnBg}; color: ${t.btnFg}; border-color: ${t.btnBg}; font-weight: 600; }
-      button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid ${t.fg}; outline-offset: 2px; }
+      button:focus-visible, a:focus-visible { outline: 2px solid ${t.fg}; outline-offset: 2px; }
       a { color: ${t.fg}; }
       .link { background: none; border: 0; padding: 0; font-size: 13px; text-decoration: underline; color: ${t.fg}; }
       .why { font-size: 13px; line-height: 1.5; margin-top: 12px; padding-top: 8px; border-top: 1px solid ${t.line}; color: ${t.sub}; }
       .why b { color: ${t.fg}; font-weight: 600; }
       .x { border: 0; background: transparent; font-size: 22px; line-height: 1; padding: 0 4px; color: ${t.fg}; }
-      .form { margin-top: 10px; padding: 12px; border: 1px solid ${t.line}; border-radius: 8px; display: grid; gap: 10px; }
-      .q { font-size: 13px; font-weight: 600; color: ${t.fg}; margin: 0 0 6px; }
-      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-      .chip { font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid ${t.line}; font-weight: 400; }
-      .chip[aria-pressed="true"] { background: ${t.chipOnBg || t.btnBg}; color: ${t.chipOnFg}; border-color: ${t.chipOnBg || t.btnBg}; font-weight: 600; }
-      label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: ${t.fg}; }
-      input { font: inherit; font-size: 14px; font-weight: 400; padding: 7px 9px; border-radius: 6px;
-              border: 1px solid ${t.line}; background: #FFFFFF; color: #1F1F1F; width: 100%; max-width: 480px; }
-      .hint { font-size: 12px; font-weight: 400; color: ${t.sub}; }
-      .err { font-size: 13px; font-weight: 600; color: ${t.fg}; background: rgba(0,0,0,.18); padding: 6px 9px; border-radius: 6px; }
       [hidden] { display: none !important; }
     `;
   }
@@ -229,8 +195,14 @@ var GuardianBanner = (function () {
           pw ? callBtn : null));
     } else if (st.step === "frame") {
       body = buildFrame();
-    } else if (st.step === "form") {
-      body = buildForm();
+    } else if (st.step === "unavailable") {
+      body = el("div", {},
+        el("p", { class: "title" }, "The report form didn't open"),
+        el("p", { class: "msg" }, phone ? `Call ${company} on ${phone} to report this page.` : `Contact ${company} to report this page.`),
+        el("div", { class: "acts" },
+          el("button", { class: "primary", type: "button", on: { click: leavePage } }, "Leave this page"),
+          callBtn,
+          el("button", { class: "link", type: "button", on: { click: () => { st.step = "initial"; render(host, opts, true); } } }, "Back")));
     } else {
       const why = el("div", { class: "why" }, el("b", {}, "Why we flagged it: "), friendlyReason(opts.reason), " ",
         opts.onFalsePositive ? el("button", { class: "link", type: "button", on: { click: (e) => opts.onFalsePositive(e) } }, "Think this is wrong?") : null);
@@ -242,10 +214,10 @@ var GuardianBanner = (function () {
       body = el("div", {}, el("p", { class: "title" }, t.title), el("p", { class: "msg" }, t.msg), el("div", { class: "acts" }, acts), why);
     }
 
-    // The report form in an extension frame. Falls back to the built-in form if the frame isn't up in 4 seconds.
+    // The report form in an extension frame. If the frame isn't up in 4 seconds, say how to report it instead.
     function buildFrame() {
       const wrap = el("div", {}, el("p", { class: "msg" }, "Opening the report form…"));
-      const fallback = () => { if (st.step === "frame") { st.step = "form"; st.token = null; render(host, opts, true); } };
+      const fallback = () => { if (st.step === "frame") { st.step = "unavailable"; st.token = null; render(host, opts, true); } };
       const d = opts.details || {};
       st.ready = false;
       st.onFrame = { layout, opts };
@@ -265,92 +237,6 @@ var GuardianBanner = (function () {
         layout();
       }).catch(fallback);
       return wrap;
-    }
-
-    function buildForm() {
-      const sel = { src: "", pw: "" };
-      const err = el("div", { class: "err", role: "alert", hidden: true });
-      const sender = el("input", { type: "text", maxlength: "320", autocomplete: "off", placeholder: "name@company.com", "aria-label": "Who was it from?" });
-      const subject = el("input", { type: "text", maxlength: "300", autocomplete: "off", placeholder: "Invoice 4471 shared with you", "aria-label": "Subject line" });
-      const sharedBy = el("input", { type: "text", maxlength: "200", autocomplete: "off", placeholder: "Jane at Contoso Supply", "aria-label": "Who shared it" });
-      const emailBox = el("div", { hidden: true, style: "display:grid;gap:8px" },
-        el("label", {}, "Who was it from?", sender, el("span", { class: "hint", text: "Copy the address from the email's From line." })),
-        el("label", {}, "Subject line", subject));
-      const sharedBox = el("div", { hidden: true }, el("label", {}, "Who shared it with you, or which company?", sharedBy));
-      const site = el("input", { type: "text", maxlength: "2048", autocomplete: "off", placeholder: "https://example.com/page", "aria-label": "Which website?" });
-      const siteBox = el("div", { hidden: true }, el("label", {}, "Which website?", site,
-        el("span", { class: "hint", text: "Copy the address from the tab where you clicked the link, if you still have it." })));
-      const chipRow = (items, key, onPick) => {
-        const row = el("div", { class: "chips", role: "group" });
-        for (const [val, label] of items) {
-          row.append(el("button", { class: "chip", type: "button", "aria-pressed": "false", "data-v": val,
-            on: { click: () => {
-              sel[key] = val;
-              row.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === val)));
-              onPick && onPick(val);
-              err.hidden = true;
-              layout();
-            } } }, label));
-        }
-        return row;
-      };
-      const srcRow = chipRow(SOURCES, "src", (v) => { emailBox.hidden = v !== "email"; sharedBox.hidden = v !== "sharedfile"; siteBox.hidden = v !== "web"; });
-      const pwRow = chipRow([["no", "No"], ["yes", "Yes"], ["unsure", "Not sure"]], "pw");
-      const sendBtn = el("button", { class: "primary", type: "button" }, `Send to ${company}`);
-
-      sendBtn.addEventListener("click", async () => {
-        const fail = (m) => { err.textContent = m; err.hidden = false; layout(); };
-        if (!sel.src) return fail("Pick where the link came from.");
-        const raw = clip(sender.value, 320);
-        const m = raw.match(/<([^<>\s]+@[^<>\s]+)>/) || raw.match(/([^\s<>"]+@[^\s<>"]+\.[^\s<>"]{2,})/);
-        const addr = m && EMAIL_RE.test(m[1]) ? m[1].toLowerCase() : "";
-        if (sel.src === "email" && !raw && !clip(subject.value, 300)) return fail("Add the sender's address or the subject, so the email can be found.");
-        if (sel.src === "email" && raw && !addr) return fail("That sender doesn't look like an email address.");
-        const siteUrl = sel.src === "web" ? parseSite(site.value) : "";
-        if (sel.src === "web" && clip(site.value, 2048) && !siteUrl) return fail("That doesn't look like a web address. Copy it from the address bar.");
-        if (!sel.pw) return fail("Tell us whether you typed your password.");
-        const label = (SOURCES.find((s) => s[0] === sel.src) || [])[1] || sel.src;
-        const d = opts.details || {};
-        const report = {
-          url: location.href,
-          blockedReason: clip(opts.reason, 500),
-          // Detections pass the rule as an id string or as a rule object; send its id either way.
-          rule: clip(typeof d.rule === "object" && d.rule ? d.rule.id || d.rule.type || d.rule.description : d.rule, 200),
-          referrer: clip(document.referrer, 2048),
-          source: {
-            type: sel.src, label, sender: raw, senderAddress: addr,
-            subject: sel.src === "email" ? clip(subject.value, 300) : "",
-            receivedAround: "",
-            sharedBy: sel.src === "sharedfile" ? clip(sharedBy.value, 200) : "",
-            site: siteUrl,
-            note: "",
-          },
-          enteredPassword: sel.pw,
-          timestamp: new Date().toISOString(),
-        };
-        sendBtn.disabled = true;
-        sendBtn.textContent = "Sending…";
-        try {
-          const r = await chrome.runtime.sendMessage({ type: "send_webhook", webhookType: "user_report", data: report });
-          if (!r || !r.success) throw new Error((r && r.error) || "not sent");
-          st.step = "thanks";
-          st.report = report;
-          render(host, opts, true);
-        } catch (e) {
-          sendBtn.disabled = false;
-          sendBtn.textContent = `Send to ${company}`;
-          fail(phone ? `That didn't send. Call ${company} on ${phone} instead.` : `That didn't send. Contact ${company} instead.`);
-        }
-      });
-
-      return el("div", {},
-        el("p", { class: "title" }, "Where did this link come from?"),
-        el("div", { class: "form" },
-          el("div", {}, srcRow), emailBox, sharedBox, siteBox,
-          el("div", {}, el("p", { class: "q" }, "Did you type your password on this page?"), pwRow),
-          err),
-        el("div", { class: "acts" }, sendBtn,
-          el("button", { class: "link", type: "button", on: { click: () => { st.step = "initial"; render(host, opts, true); } } }, "Cancel")));
     }
 
     sr.replaceChildren(el("style", { text: css(theme, compact) }),

@@ -11,7 +11,8 @@ import { ConfigManager } from "./modules/config-manager.js";
 import { PolicyManager } from "./modules/policy-manager.js";
 import { DetectionRulesManager } from "./modules/detection-rules-manager.js";
 import { WebhookManager } from "./modules/webhook-manager.js";
-import { ReportFrames, frameView, reportData } from "./modules/report-frame.js";
+import { ReportFrames, frameView, reportData, blockReportData } from "./modules/report-frame.js";
+import { isExtensionPage, mayHandle } from "./modules/message-policy.js";
 import { DomainSquattingDetector } from "./modules/domain-squatting-detector.js";
 import logger from "./utils/logger.js";
 import { store as storeLog } from "./utils/background-logger.js";
@@ -518,7 +519,7 @@ class CheckBackground {
 
   // Fork: true for this extension's own pages (popup, options, blocked.html); false for content scripts.
   isExtensionPage(sender) {
-    return typeof sender?.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));
+    return isExtensionPage(sender, chrome.runtime.getURL(""));
   }
 
   // Fork: content scripts run inside web pages, so never hand them the webhook URL (it can carry
@@ -539,14 +540,21 @@ class CheckBackground {
   // Fork: the banner's report form runs in report-frame.html (see modules/report-frame.js). Tokens live in session
   // storage, so a service worker restart doesn't break a form the user is filling in.
   get reportFrames() {
-    if (!this._reportFrames) {
-      const KEY = "reportFrames";
-      this._reportFrames = new ReportFrames({
-        get: async () => ((await chrome.storage.session.get(KEY)) || {})[KEY] || {},
-        set: async (v) => chrome.storage.session.set({ [KEY]: v }),
-      });
-    }
+    if (!this._reportFrames) this._reportFrames = new ReportFrames(this.sessionStore("reportFrames"));
     return this._reportFrames;
+  }
+
+  // Fork: the block page's report form gets its address, reason and rule the same way (code check C-1).
+  get blockReports() {
+    if (!this._blockReports) this._blockReports = new ReportFrames(this.sessionStore("blockReports"));
+    return this._blockReports;
+  }
+
+  sessionStore(key) {
+    return {
+      get: async () => ((await chrome.storage.session.get(key)) || {})[key] || {},
+      set: async (v) => chrome.storage.session.set({ [key]: v }),
+    };
   }
 
   // Tell the banner that owns a report frame what happened in it (only that tab and frame hear it).
@@ -1017,6 +1025,14 @@ class CheckBackground {
     try {
       // Handle both message.type and message.action for compatibility
       const messageType = message.type || message.action;
+
+      // Fork: content scripts run inside web pages; they may send only the messages in
+      // modules/message-policy.js. The managed policy, settings changes and stored data stay with
+      // this extension's own pages (code check C-2).
+      if (!mayHandle(sender, messageType, chrome.runtime.getURL(""))) {
+        sendResponse({ success: false, error: "Not allowed from a content script" });
+        return;
+      }
 
       // Always return immediately for "ping" and non-critical queries
       if (messageType === "ping") {
@@ -1749,17 +1765,26 @@ class CheckBackground {
               return;
             }
 
-            // Fork: user reports are rate-limited, and say where they came from. From the warning banner
-            // (a content script) the page address is taken from the browser, not from the message.
+            // Fork: only the block page sends user_report here; the banner's report form uses report_frame_send.
+            // The block page must hold a token the content script got just before redirecting, and the
+            // address, reason and rule come from that token, not from the block page's URL, which any site
+            // can open (code check C-1). Reports are rate-limited.
             let data = message.data;
+            let blockToken = null;
             if (message.webhookType === "user_report") {
+              const ctx = this.isExtensionPage(sender)
+                ? await this.blockReports.get(message.token, sender, chrome.runtime.getURL("blocked.html"))
+                : null;
+              if (!ctx) {
+                sendResponse({ success: false, error: "Reports are only accepted from a block page this extension opened" });
+                return;
+              }
               if (!this.allowUserReport()) {
                 sendResponse({ success: false, error: "Too many reports; try again later" });
                 return;
               }
-              data = this.isExtensionPage(sender)
-                ? { ...data, reportedFrom: "block_page" }
-                : { ...data, reportedFrom: "warning_banner", url: sender.url || "" };
+              data = blockReportData(ctx, data);
+              blockToken = message.token;
             }
 
             const userProfile = await this.getCurrentProfile();
@@ -1776,6 +1801,7 @@ class CheckBackground {
               data,
               metadata
             );
+            if (blockToken && result.success) await this.blockReports.remove(blockToken);
 
             sendResponse({ success: result.success, result: result });
           } catch (error) {
@@ -1783,6 +1809,25 @@ class CheckBackground {
             sendResponse({ success: false, error: error.message });
           }
           break;
+
+        // Fork: the content script asks for this just before it redirects to blocked.html, so the block page's
+        // report form is bound to this tab and to the page address the browser reports (code check C-1).
+        case "block_report_open": {
+          if (this.isExtensionPage(sender)) {
+            sendResponse({ success: false, error: "Only a content script opens a block report" });
+            break;
+          }
+          const token = await this.blockReports.open(sender, message);
+          sendResponse(token ? { success: true, token } : { success: false, error: "No tab" });
+          break;
+        }
+
+        // Fork: the block page shows its report form only for a token issued to its own tab.
+        case "block_report_check": {
+          const ctx = await this.blockReports.get(message.token, sender, chrome.runtime.getURL("blocked.html"));
+          sendResponse({ success: !!ctx });
+          break;
+        }
 
         // Fork: the banner's report form in an extension frame (modules/report-frame.js).
         case "report_frame_open": {
